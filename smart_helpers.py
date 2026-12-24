@@ -66,9 +66,7 @@ class SmartHelpers:
         words = re.findall(r"\w+", query.lower())
         for word in words:
             for employee in self._search_employees(word):
-                if set(words) <= set(
-                    re.findall(r"\w+", f"{employee.name} {employee.email}".lower())
-                ):
+                if set(words) <= set(re.findall(r"\w+", employee.name.lower())):
                     return employee
         return None
 
@@ -145,7 +143,8 @@ class SmartHelpers:
         )
 
 
-def _score(words: set[str], project: Any) -> int:
+def _score(words: set[str], project: Any) -> tuple[bool, int]:
+    """The same words in any order come first, whatever the ids of the other projects contain."""
     name, project_id = project.name.lower(), project.id.lower()
     name_words = set(re.findall(r"\w+", name))
     # One letter or digit is part of almost any name, so it counts only as a whole word.
@@ -156,4 +155,4 @@ def _score(words: set[str], project: Any) -> int:
     )
     # "CV Line" is a better match for "the CV Line project" than "CV Line 2" is.
     nothing_extra = name_words <= words
-    return score + 5 * nothing_extra + (project.status == "active")
+    return name_words == words, score + 5 * nothing_extra + (project.status == "active")

@@ -20,7 +20,7 @@ flowchart LR
 
 The model writes one Python function per task instead of making a tool call per step. Loops, filters and joins across API pages then run as code.
 
-That code runs in [a separate process](program_process.py) without keys and without a connection to the API. It sends requests as JSON lines, and the agent's process checks and forwards them. Before this change one line of generated code, `api.dispatch.__self__._dispatch(...)`, could skip every check below. A program that runs longer than five minutes is stopped.
+That code runs in [a separate process](program_process.py) without keys and without a connection to the API. It sends requests as JSON lines, and the agent's process checks and forwards them. Before this change one line of generated code, `api.dispatch.__self__._dispatch(...)`, could skip every check below. A program that runs longer than five minutes is stopped, but a request that was already sent is not cut off.
 
 Rules that must always hold are deterministic checks in [`request_guards.py`](request_guards.py), not only in the prompt:
 
@@ -34,6 +34,7 @@ A failed program is corrected by the model and run again, up to 10 times. [`task
 
 - **A repeated write is not sent twice.** A change saved by an earlier attempt returns its saved response, unless a later change replaced it.
 - **A task is answered once.** An error after the answer does not start another attempt.
+- **A lost response to a write ends the task.** The change may have been saved, and sending it again could log the same hours twice.
 - **A broken API ends the task.** Search helpers do not report a failed request as "not found".
 
 ## Run

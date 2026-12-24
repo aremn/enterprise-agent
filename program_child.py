@@ -35,6 +35,10 @@ class Api:
 
     def dispatch(self, request: Any) -> Any:
         # Only the fields that were set: a missing field must stay different from an empty one.
+        # `request.skills.append(...)` sets a field too, but Pydantic does not notice it.
+        for name, field in type(request).model_fields.items():
+            if getattr(request, name) != field.get_default(call_default_factory=True):
+                request.model_fields_set.add(name)
         body = request.model_dump(mode="json", exclude_unset=True)
         send(self._requests, {"kind": "request", "type": type(request).__name__, "body": body})
         reply = json.loads(self._responses.readline())

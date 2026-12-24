@@ -127,3 +127,17 @@ def test_employee_is_found_by_reordered_name_but_not_by_surname_of_another():
     find = helpers(company(employees=people)).find_employee
     assert find("Weber Felix").name == "Felix Weber"
     assert find("Ghost Weber") is None
+
+
+def test_the_domain_of_an_email_is_not_a_name():
+    people = [
+        SimpleNamespace(name="Anna Weber", email="anna@felix.com"),
+        SimpleNamespace(name="Felix Weber", email="felix@company.com"),
+    ]
+    find = helpers(company(employees=people)).find_employee
+    assert find("Weber Felix").name == "Felix Weber"
+
+
+def test_the_whole_name_is_a_better_match_than_a_similar_id():
+    projects = [project("cv_line", "CV Line", "me"), project("p2", "CV Line 2", "me")]
+    assert helpers(company(projects)).find_project("Line 2 CV").id == "p2"

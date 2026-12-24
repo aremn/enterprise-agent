@@ -276,3 +276,43 @@ def test_requests_and_responses_survive_the_way_between_processes(run):
     assert update.model_fields_set == {"id", "team"}
     assert update.team[0].employee == "emp_1"
     assert (answer.message, answer.links[0].id) == ("Проект", "p1")
+
+
+def test_a_write_without_a_response_is_not_sent_again(run):
+    class Dropped(Client):
+        def dispatch(self, request):
+            super().dispatch(request)
+            if isinstance(request, dev.Req_UpdateProjectStatus):
+                raise ConnectionError("connection lost")
+
+    client = Dropped()
+    run(client, program(f"try: {UPDATE.format('paused')}", "except Exception: pass", ANSWER))
+    assert kinds(client) == ["UpdateProjectStatus", "ProvideAgentResponse"]
+    assert client.sent[-1].outcome == "error_internal"
+
+
+def test_a_refused_write_can_be_corrected(run):
+    class Strict(Client):
+        def dispatch(self, request):
+            super().dispatch(request)
+            if getattr(request, "status", None) == "paused":
+                raise ApiException(ApiError(status=400, error="bad status", code="invalid"))
+            return dev.Resp_ProvideAgentResponse()
+
+    client = Strict()
+    run(client, program(UPDATE.format("paused")), program(UPDATE.format("active"), ANSWER))
+    assert [r.status for r in client.sent[:-1]] == ["paused", "active"]
+
+
+def test_a_list_changed_in_place_is_sent(run):
+    client = Client()
+    run(
+        client,
+        program(
+            "r = dev.Req_UpdateProjectTeam(id='p1')",
+            "r.team.append(dev.Workload(employee='emp_1', time_slice=0.5, role='Lead'))",
+            "api.dispatch(r)",
+            ANSWER,
+        ),
+    )
+    assert client.sent[0].team[0].employee == "emp_1"

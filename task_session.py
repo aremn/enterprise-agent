@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from erc3 import ApiException
 from erc3 import erc3 as dev
 
 from request_guards import check_guest_access, complete_partial_update
@@ -30,7 +31,7 @@ WRITE_REQUESTS = (
 
 
 class BrokenApiError(RuntimeError):
-    """The API returned nothing. Another attempt cannot help."""
+    """The API returned nothing, or a write may have been saved. Another attempt cannot help."""
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,15 @@ class TaskSession:
                 self._repeatable.remove(write)
                 return write.response
         complete_partial_update(self._send, request)
-        response = self._send(request)
+        try:
+            response = self._send(request)
+        except Exception as error:
+            if isinstance(error, ApiException) and 400 <= error.api_error.status < 500:
+                raise  # refused, so nothing was saved
+            # Sending it again could log the same hours twice.
+            raise BrokenApiError(
+                f"{type(request).__name__} may have been saved: {error}"
+            ) from error
         record = _replaced_record(request)
         self._writes.append(Write(key, record, response))
         self._repeatable = [
