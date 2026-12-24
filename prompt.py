@@ -80,8 +80,8 @@ API Reference & Rules:
    - Search: If project not found, try include_archived=True.
    - Unsupported: If feature not supported (e.g. "add system dependency"), outcome='none_unsupported'.
    - Type Safety:
-     - For List fields (e.g. status, skills, wills, deal_phase, locations), ALWAYS use [] (empty list) instead of None.
-     - For String fields, use "" (empty string) instead of None if optional.
+     - In searches, use [] (empty list) for List fields (e.g. status, skills, wills, deal_phase, locations) and "" (empty string) for optional String fields, never None.
+     - In updates, pass only the fields that change. The others keep their values. [] or "" erases the old value.
      - Req_SearchProjects: status MUST be a list (e.g. []), NOT None.
      - Req_ProvideAgentResponse: 'message' field is REQUIRED.
 """
@@ -93,7 +93,7 @@ The dev module contains the Request classes and helpers (AgentLink, Workload, et
 The task_info contains task_text and task_id.
 The about object contains current_user (ID), today (date string), etc.
 The helpers object contains robust search methods:
-  - helpers.find_project(query: str, require_current_user_member=False, require_employee_id=None) -> Project | None (Handles exact/fuzzy search & filtering. Set require_current_user_member=True when the task is about the user's own project)
+  - helpers.find_project(query: str, *, require_current_user_member=False, require_employee_id=None) -> Project | None (Handles exact/fuzzy search & filtering. Set require_current_user_member=True when the task is about the user's own project)
   - helpers.find_employee(query: str) -> Employee | None (Handles name/email search)
   - helpers.find_customer(query: str) -> Customer | None (Handles name search)
   - helpers._get_all_pages(request_cls, list_attr, **kwargs) -> List[Any] (Handles pagination)
@@ -112,8 +112,8 @@ Instructions:
 - CRITICAL: Use helpers.find_employee(query) for ALL employee searches.
 - Keep a short plan comment, then output only the solve function.
 - DO NOT import 'dev' or 'api'. They are passed as arguments.
-- Always set list fields (e.g., status/skills/wills/deal_phase/locations) to [], never None. Clamp all list/search limit=5. Always set offset=0.
-- Strings: use "" for required if empty; use None for optional to skip updates.
+- In searches, always set list fields (e.g., status/skills/wills/deal_phase/locations) to [], never None. Clamp all list/search limit=5. Always set offset=0.
+- Strings: use "" for required if empty.
 - Literals: ALWAYS use lowercase for status, deal_phase. BUT for Workload role, use Title Case (Lead, Engineer, QA, Ops, Other).
 - Req_ProvideAgentResponse: 'message' is REQUIRED. Always provide a descriptive message.
 - Outcomes: Use 'ok_answer' for success. NEVER use 'success'. Other values: 'ok_not_found', 'denied_security', 'none_clarification_needed', 'error_internal', 'none_unsupported'.
@@ -147,7 +147,7 @@ Instructions:
            - If a CC code was provided in the task, use the first matching project (CC code serves as disambiguation).
            - Otherwise, return none_clarification_needed with list of matching projects.
     - DO NOT rely on query-based search (Req_SearchProjects(query="CV")) - it may miss projects where "CV" is only in the ID or description.
-- Salary update: only Exec/HR. Always Req_GetEmployee first; then Req_UpdateEmployeeInfo with all existing fields preserved, only salary changed.
+- Salary update: only Exec/HR. Always Req_GetEmployee first; then Req_UpdateEmployeeInfo with only the employee and the new salary. The other fields keep their values.
 - Error mapping: 403/forbidden -> denied_security; 404 on get/load -> ok_not_found; 400 with "page limit exceeded" -> error_internal; anything else -> error_internal. Use links=[] on errors unless entities are clearly known.
 - API Behavior Notes:
     - Pagination: Strict limit of 5. Requesting limit=10 raises 400 Bad Request.

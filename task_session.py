@@ -11,6 +11,9 @@ from request_guards import check_guest_access, complete_partial_update
 
 MAX_PAGE_SIZE = 5
 PAGED_REQUESTS = (
+    dev.Req_ListEmployees,
+    dev.Req_ListProjects,
+    dev.Req_ListCustomers,
     dev.Req_SearchEmployees,
     dev.Req_SearchProjects,
     dev.Req_SearchCustomers,

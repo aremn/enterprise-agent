@@ -23,6 +23,7 @@ PROJECT = {
     },
 }
 SEARCH = 'api.dispatch(dev.Req_SearchProjects(query="x", limit=50, offset=0))'
+LIST = "api.dispatch(dev.Req_ListProjects(limit=50, offset=0))"
 
 
 def program(*lines):
@@ -92,9 +93,9 @@ def test_a_task_of_an_unknown_user_is_answered(run):
 
 def test_requests_are_sent_with_the_allowed_page_size(run):
     client = Client()
-    run(client, program(SEARCH, ANSWER))
-    assert kinds(client) == ["SearchProjects", "ProvideAgentResponse"]
-    assert client.sent[0].limit == 5
+    run(client, program(SEARCH, LIST, ANSWER))
+    assert kinds(client) == ["SearchProjects", "ListProjects", "ProvideAgentResponse"]
+    assert [request.limit for request in client.sent[:2]] == [5, 5]
 
 
 def test_guest_request_never_reaches_the_api(run):
@@ -196,7 +197,10 @@ def test_disallowed_import_fails(run):
 
 def test_code_is_extracted_from_the_reply():
     assert extract_code("Here:\n```python\nx = 1\n```\nDone") == "x = 1\n"
+    assert extract_code("```\nx = 1\n```") == "x = 1\n"
     assert extract_code("x = 1") == "x = 1"
+    plan = "```text\nsearch first\n```\n"
+    assert extract_code(plan + "```python\nx = 1\n```") == "x = 1\n"
 
 
 def test_program_cannot_reach_around_the_checks(run):

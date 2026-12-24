@@ -36,11 +36,19 @@ def test_best_name_match_wins():
     assert helpers().find_project("Line Three CV").id == "p_other"
 
 
-@pytest.mark.parametrize("query", ["Line CV", "the CV Line project"])
-def test_a_name_with_more_of_the_query_and_nothing_else_wins(query):
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("Line CV", "CV Line"),
+        ("the CV Line project", "CV Line"),
+        ("Line 2 CV", "CV Line 2"),
+        ("a Line CV", "CV Line"),
+    ],
+)
+def test_a_name_with_more_of_the_query_and_nothing_else_wins(query, expected):
     names = ("CV", "CV Line 2", "CV Line")
     api = company([project(f"p{i}", name, "me") for i, name in enumerate(names)])
-    assert helpers(api).find_project(query).name == "CV Line"
+    assert helpers(api).find_project(query).name == expected
 
 
 def test_only_projects_of_the_required_people_are_returned():

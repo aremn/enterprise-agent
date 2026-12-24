@@ -64,8 +64,10 @@ def run_agent(model: str, core: ERC3, task: TaskInfo, log_dir: Path) -> None:
 
 
 def extract_code(reply: str) -> str:
-    match = re.search(r"```(?:python)?\s*\n(.*?)```", reply, re.DOTALL)
-    return match[1] if match else reply
+    # The model may write its plan in a block of its own before the code.
+    blocks = re.findall(r"^```(\w*)\s*\n(.*?)^```", reply, re.DOTALL | re.MULTILINE)
+    code = [text for language, text in blocks if language == "python"]
+    return next(iter(code or [text for _, text in blocks]), reply)
 
 
 def _build_prompt(task: TaskInfo, about: Any, session: TaskSession) -> str:

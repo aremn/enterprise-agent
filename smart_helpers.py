@@ -28,7 +28,7 @@ class SmartHelpers:
         query = query.strip()
         if not query:
             return None
-        words = {word.lower() for word in re.findall(r"\w{2,}", query)}
+        words = set(re.findall(r"\w+", query.lower()))
 
         def allowed(projects: list[Any]) -> list[Any]:
             return self._filter_projects_by_access(
@@ -44,6 +44,8 @@ class SmartHelpers:
         found = self._search_projects(query, include_archived=True)
         if not found:
             for word in sorted(words, key=lambda word: (-len(word), word)):
+                if len(word) == 1:
+                    break
                 found += self._search_projects(word, include_archived=True)
         if not found and customer_first and (customer := self.find_customer(query)):
             found = self._search_projects("", customer_id=customer.id, include_archived=True)
@@ -145,7 +147,13 @@ class SmartHelpers:
 
 def _score(words: set[str], project: Any) -> int:
     name, project_id = project.name.lower(), project.id.lower()
-    score = sum(4 * (word in name) + 2 * (word in project_id) for word in words)
+    name_words = set(re.findall(r"\w+", name))
+    # One letter or digit is part of almost any name, so it counts only as a whole word.
+    score = sum(
+        4 * (word in (name if len(word) > 1 else name_words))
+        + 2 * (len(word) > 1 and word in project_id)
+        for word in words
+    )
     # "CV Line" is a better match for "the CV Line project" than "CV Line 2" is.
-    nothing_extra = set(re.findall(r"\w+", name)) <= words
+    nothing_extra = name_words <= words
     return score + 5 * nothing_extra + (project.status == "active")
