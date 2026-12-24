@@ -76,10 +76,15 @@ class TaskSession:
         check_guest_access(request, is_public=self._is_public)
         if isinstance(request, PAGED_REQUESTS):
             request.limit = min(request.limit, MAX_PAGE_SIZE)
+        if isinstance(request, dev.Req_ProvideAgentResponse):
+            self.answered = True  # also if the response is lost
+            try:
+                return self._send_once(request)
+            except ApiException:
+                self.answered = False
+                raise
         if not isinstance(request, WRITE_REQUESTS):
-            response = self._send(request)
-            self.answered = isinstance(request, dev.Req_ProvideAgentResponse)
-            return response
+            return self._send(request)
 
         # The key is what the program asked for, before missing fields are filled in.
         key = f"{type(request).__name__}{request.model_dump_json(exclude_unset=True)}"
@@ -89,21 +94,24 @@ class TaskSession:
                 self._repeatable.remove(write)
                 return write.response
         complete_partial_update(self._send, request)
-        try:
-            response = self._send(request)
-        except Exception as error:
-            if isinstance(error, ApiException) and 400 <= error.api_error.status < 500:
-                raise  # refused, so nothing was saved
-            # Sending it again could log the same hours twice.
-            raise BrokenApiError(
-                f"{type(request).__name__} may have been saved: {error}"
-            ) from error
+        response = self._send_once(request)
         record = _replaced_record(request)
         self._writes.append(Write(key, record, response))
         self._repeatable = [
             write for write in self._repeatable if write.record is None or write.record != record
         ]
         return response
+
+    def _send_once(self, request: Any) -> Any:
+        """Sending a write again could log the same hours twice, so a lost response ends the task."""
+        try:
+            return self._send(request)
+        except Exception as error:
+            if isinstance(error, ApiException) and 400 <= error.api_error.status < 500:
+                raise  # refused, so nothing was saved
+            raise BrokenApiError(
+                f"{type(request).__name__} may have been saved: {error}"
+            ) from error
 
     def _send(self, request: Any) -> Any:
         name = type(request).__name__

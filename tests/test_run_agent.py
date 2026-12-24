@@ -291,6 +291,17 @@ def test_a_write_without_a_response_is_not_sent_again(run):
     assert client.sent[-1].outcome == "error_internal"
 
 
+def test_an_answer_without_a_response_is_not_given_again(run):
+    class Dropped(Client):
+        def dispatch(self, request):
+            super().dispatch(request)
+            raise ConnectionError("connection lost")
+
+    client = Dropped()
+    run(client, program(f"try: {ANSWER}", "except Exception: pass"))
+    assert kinds(client) == ["ProvideAgentResponse"]
+
+
 def test_a_refused_write_can_be_corrected(run):
     class Strict(Client):
         def dispatch(self, request):
@@ -300,7 +311,10 @@ def test_a_refused_write_can_be_corrected(run):
             return dev.Resp_ProvideAgentResponse()
 
     client = Strict()
-    run(client, program(UPDATE.format("paused")), program(UPDATE.format("active"), ANSWER))
+    prompts = run(
+        client, program(UPDATE.format("paused")), program(UPDATE.format("active"), ANSWER)
+    )
+    assert "bad status" in prompts[1]
     assert [r.status for r in client.sent[:-1]] == ["paused", "active"]
 
 
