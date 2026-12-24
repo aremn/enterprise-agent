@@ -1,8 +1,8 @@
 # Enterprise agent
 
-Agent for [Enterprise RAG Challenge 3](https://erc.timetoact-group.at/assets/erc3.html), a benchmark where an agent acts for an employee through a simulated company's APIs: staff, projects, customers, wiki and time tracking. Some tasks must be refused, and some API calls fail on purpose.
+Agent with role-based access controls for [Enterprise RAG Challenge 3](https://erc.timetoact-group.at/assets/erc3.html), a benchmark where an agent acts for an employee through a simulated company's APIs: staff, projects, customers, wiki and time tracking. Some tasks must be refused, and some API calls fail on purpose.
 
-Developed over 75 evaluation runs on 23 tasks.
+Prize-round finalist. Developed over 75 automated evaluations across 23 business tasks.
 
 ## How it works
 
@@ -20,7 +20,7 @@ flowchart LR
 
 The model writes one Python function per task instead of making a tool call per step. Loops, filters and joins across API pages then run as code.
 
-Rules that must always hold are in [`request_guards.py`](request_guards.py), not only in the prompt:
+Rules that must always hold are deterministic checks in [`request_guards.py`](request_guards.py), not only in the prompt:
 
 - **Guests** can identify themselves and respond. Any other request is denied before it reaches the API.
 - **Partial updates** are completed from the current record. The API replaces whole records and the SDK turns an omitted list into `[]`, so changing a salary would otherwise erase the employee's skills.
