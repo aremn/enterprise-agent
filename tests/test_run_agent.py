@@ -330,3 +330,17 @@ def test_a_list_changed_in_place_is_sent(run):
         ),
     )
     assert client.sent[0].team[0].employee == "emp_1"
+
+
+def test_a_refused_answer_can_be_corrected(run):
+    class Strict(Client):
+        def dispatch(self, request):
+            super().dispatch(request)
+            if request.message == "bad":
+                raise ApiException(ApiError(status=400, error="bad message", code="invalid"))
+            return dev.Resp_ProvideAgentResponse()
+
+    client = Strict()
+    prompts = run(client, program(ANSWER.replace("done", "bad")), program(ANSWER))
+    assert "bad message" in prompts[1]
+    assert [answer.message for answer in client.sent] == ["bad", "done"]
