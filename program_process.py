@@ -19,7 +19,7 @@ from erc3 import ApiException, TaskInfo
 from erc3 import erc3 as dev
 from pydantic import BaseModel
 
-from task_session import TaskSession
+from task_session import BrokenApiError, TaskSession
 
 CHILD = Path(__file__).with_name("program_child.py")
 TIMEOUT_SECONDS = 300
@@ -82,6 +82,8 @@ def _serve(stdin: IO[str], lines: Queue[str], session: TaskSession, deadline: fl
             raise ProgramError(message["traceback"], None if index is None else errors[index])
         try:
             response = session.dispatch(_request(message))
+        except BrokenApiError as error:  # the program must not catch it and go on
+            raise ProgramError(str(error), error) from None
         except Exception as error:
             errors.append(error)
             _send(stdin, {"error": _describe(error), "index": len(errors) - 1})

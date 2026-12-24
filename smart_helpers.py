@@ -146,4 +146,6 @@ class SmartHelpers:
 def _score(words: set[str], project: Any) -> int:
     name, project_id = project.name.lower(), project.id.lower()
     score = sum(4 * (word in name) + 2 * (word in project_id) for word in words)
-    return score + 5 * (name in words) + (project.status == "active")
+    # "CV Line" is a better match for "the CV Line project" than "CV Line 2" is.
+    nothing_extra = set(re.findall(r"\w+", name)) <= words
+    return score + 5 * nothing_extra + (project.status == "active")

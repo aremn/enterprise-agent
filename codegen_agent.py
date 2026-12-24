@@ -7,7 +7,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from erc3 import ERC3, TaskInfo
+from erc3 import ERC3, ApiException, TaskInfo
 from erc3 import erc3 as dev
 
 from llm_client import get_client
@@ -120,7 +120,8 @@ def _is_final(error: Exception | None) -> bool:
 
 
 def _answer_with_error(session: TaskSession, error: Exception | None) -> None:
-    denied = getattr(error, "status", None) == 403
+    api_error = error.api_error if isinstance(error, ApiException) else error
+    denied = getattr(api_error, "status", None) == 403
     session.dispatch(
         dev.Req_ProvideAgentResponse(
             message="Access denied" if denied else "The task could not be completed",

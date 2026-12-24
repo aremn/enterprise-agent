@@ -132,6 +132,24 @@ def test_broken_api_ends_the_task_at_once(run):
     assert client.sent[-1].outcome == "error_internal"
 
 
+def test_a_program_cannot_hide_a_broken_api(run):
+    client = Client(response=False)
+    run(client, program(f"try: {SEARCH}", "except Exception: pass", ANSWER))
+    assert client.sent[-1].outcome == "error_internal"
+
+
+def test_no_access_before_the_first_attempt_is_a_refusal(run):
+    class Forbidden(Client):
+        def dispatch(self, request):
+            if isinstance(request, dev.Req_GetEmployee):
+                raise ApiException(ApiError(status=403, error="no access", code="forbidden"))
+            return super().dispatch(request)
+
+    client = Forbidden(user="emp_1")
+    run(client)
+    assert client.sent[-1].outcome == "denied_security"
+
+
 def test_broken_api_before_the_first_attempt_is_answered(run):
     client = Client(response=False, user="emp_1")
     run(client)
