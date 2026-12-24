@@ -27,6 +27,12 @@ Rules that must always hold are in [`request_guards.py`](request_guards.py), not
 - **Failed reads block writes.** If the current record cannot be loaded, nothing is updated.
 - **Project lookups fail closed.** If the user is on none of the matching projects, the result is empty.
 
+A failed program is corrected by the model and run again, up to 10 times. [`session.py`](session.py) keeps that safe:
+
+- **A repeated write is not sent twice.** A change saved by an earlier attempt returns its saved response.
+- **A task is answered once.** An error after the answer does not start another attempt.
+- **A broken API ends the task.** Search helpers do not report a failed request as "not found".
+
 ## Run
 
 Requires Python 3.11+, [uv](https://docs.astral.sh/uv/), an OpenAI key and an ERC3 account.
@@ -48,4 +54,5 @@ Tests run offline.
 
 - Generated code runs in the agent's process. The import allowlist prevents mistakes, not attacks. Use trusted tasks only.
 - The API is still responsible for authorization. The guards cover guests, updates and project lookup, not every business rule.
-- `store_agent.py` is a structured-output variant and does not use the guards.
+- A corrected program can phrase an earlier write differently. The model is told what was already saved, but only identical requests are blocked.
+- The code was restructured after the last scored run, so the benchmark results belong to the earlier version.
