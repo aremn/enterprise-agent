@@ -14,8 +14,8 @@ from erc3 import erc3 as dev
 
 from llm_client import get_client
 from prompt import API_DOCS, PROMPT_TEMPLATE
-from session import BrokenApiError, TaskSession
 from smart_helpers import SmartHelpers
+from task_session import BrokenApiError, TaskSession
 
 MAX_ATTEMPTS = 10
 ALLOWED_IMPORTS = {

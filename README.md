@@ -27,7 +27,7 @@ Rules that must always hold are in [`request_guards.py`](request_guards.py), not
 - **Failed reads block writes.** If the current record cannot be loaded, nothing is updated.
 - **Project lookups fail closed.** If the user is on none of the matching projects, the result is empty.
 
-A failed program is corrected by the model and run again, up to 10 times. [`session.py`](session.py) keeps that safe:
+A failed program is corrected by the model and run again, up to 10 times. [`task_session.py`](task_session.py) keeps that safe:
 
 - **A repeated write is not sent twice.** A change saved by an earlier attempt returns its saved response.
 - **A task is answered once.** An error after the answer does not start another attempt.
