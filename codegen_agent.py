@@ -2,12 +2,14 @@ import json
 import os
 import time
 import traceback
+from types import SimpleNamespace
 from typing import Any
 
 from erc3 import ERC3, ApiException, TaskInfo
 from erc3 import erc3 as dev
 
 from llm_client import get_client
+from request_guards import check_guest_access, complete_partial_update
 from smart_helpers import SmartHelpers
 
 
@@ -141,45 +143,6 @@ def _fix_request_parameters(req, task_id: str | None = None):
             req.limit = 5
         if getattr(req, "offset", None) is None:
             req.offset = 0
-
-
-def _merge_employee_update(store_api, req):
-    if not isinstance(req, dev.Req_UpdateEmployeeInfo):
-        return
-
-    try:
-        cur_res = store_api.dispatch(dev.Req_GetEmployee(id=req.employee))
-        cur = getattr(cur_res, "employee", None)
-        if not cur:
-            return
-
-        if req.notes is None:
-            req.notes = cur.notes
-        if req.salary is None:
-            req.salary = cur.salary
-        if req.location is None:
-            req.location = cur.location
-        if req.department is None:
-            req.department = cur.department
-        if req.skills is None:
-            req.skills = cur.skills
-        if req.wills is None:
-            req.wills = cur.wills
-    except Exception:
-        pass
-
-
-def _merge_project_team_update(store_api, req):
-    if not isinstance(req, dev.Req_UpdateProjectTeam):
-        return
-
-    try:
-        cur_res = store_api.dispatch(dev.Req_GetProject(id=req.id))
-        cur = getattr(cur_res, "project", None)
-        if cur and req.team is None:
-            req.team = cur.team
-    except Exception:
-        pass
 
 
 def _serialize_request(req) -> str:
@@ -517,12 +480,13 @@ def run_agent(model: str, api_core: ERC3, task: TaskInfo, quiet: bool = False, l
     helpers = SmartHelpers(store_api, dev)
     original_dispatch = store_api.dispatch
     response_sent = False
+    is_public = False
 
     def logged_dispatch(req):
         nonlocal response_sent
         _fix_request_parameters(req, task.task_id)
-        _merge_employee_update(original_dispatch, req)
-        _merge_project_team_update(original_dispatch, req)
+        check_guest_access(req, is_public=is_public)
+        complete_partial_update(original_dispatch, req)
 
         req_json = _serialize_request(req)
         log_to_file_formatted(task.task_id, req_json, log_dir=log_dir)
@@ -549,6 +513,8 @@ def run_agent(model: str, api_core: ERC3, task: TaskInfo, quiet: bool = False, l
         return resp
 
     store_api.dispatch = logged_dispatch
+    # Generated code gets only `dispatch`. The client's convenience methods bypass the checks.
+    guarded_api = SimpleNamespace(dispatch=logged_dispatch)
 
     about = store_api.who_am_i()
     helpers.set_context(about)
@@ -697,7 +663,7 @@ def run_agent(model: str, api_core: ERC3, task: TaskInfo, quiet: bool = False, l
             if "solve" not in env:
                 raise Exception("No solve function found in generated code.")
 
-            env["solve"](store_api, dev, task, about, helpers)
+            env["solve"](guarded_api, dev, task, about, helpers)
             if not response_sent:
                 log_to_file(
                     task.task_id,

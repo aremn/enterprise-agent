@@ -217,11 +217,10 @@ class SmartHelpers:
             require_current_user=require_current_user_member,
             require_employee_id=require_employee_id,
         )
-        scored_list = accessible or deduped
 
         best = None
         best_score = -1.0
-        for p in scored_list:
+        for p in accessible:
             score = self._score_project(query_words, p)
             if score > best_score:
                 best = p
