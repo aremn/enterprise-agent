@@ -1,13 +1,27 @@
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
+from erc3 import ApiError, ApiException
 from erc3 import erc3 as dev
 
 import codegen_agent
+import program_process
 from codegen_agent import extract_code
 
 ANSWER = 'api.dispatch(dev.Req_ProvideAgentResponse(message="done", outcome="ok_answer", links=[]))'
 UPDATE = 'api.dispatch(dev.Req_UpdateProjectStatus(id="p1", status="{}"))'
+PROJECT = {
+    "found": True,
+    "project": {
+        "id": "p1",
+        "name": "Проект",
+        "description": "",
+        "customer": "c1",
+        "status": "active",
+        "team": [{"employee": "emp_1", "time_slice": 0.5, "role": "Lead"}],
+    },
+}
 SEARCH = 'api.dispatch(dev.Req_SearchProjects(query="x", limit=50, offset=0))'
 
 
@@ -28,7 +42,7 @@ class Client:
 
     def dispatch(self, request):
         self.sent.append(request)
-        return SimpleNamespace(projects=[]) if self.response else None
+        return dev.Resp_ProjectSearchResults(projects=[], next_offset=-1) if self.response else None
 
 
 @pytest.fixture
@@ -148,3 +162,74 @@ def test_disallowed_import_fails(run):
 def test_code_is_extracted_from_the_reply():
     assert extract_code("Here:\n```python\nx = 1\n```\nDone") == "x = 1\n"
     assert extract_code("x = 1") == "x = 1"
+
+
+def test_program_cannot_reach_around_the_checks(run):
+    """It has the same objects as before, but the real connection is in another process."""
+    around = "api.dispatch.__func__.__globals__['Api'].dispatch(api, dev.Req_GetEmployee(id='ceo'))"
+    client = Client(is_public=True)
+    run(client, program(around), program(ANSWER))
+    assert kinds(client) == ["ProvideAgentResponse"]
+
+
+def test_program_does_not_see_the_keys(run, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "secret")
+    prompts = run(
+        Client(),
+        program("import re", "raise ValueError(dict(re.enum.sys.modules['os'].environ))"),
+        program(ANSWER),
+    )
+    assert "ValueError" in prompts[1]
+    assert "OPENAI_API_KEY" not in prompts[1]
+
+
+def test_endless_program_is_stopped(run, monkeypatch):
+    limited = partial(program_process.run_program, timeout_seconds=5)
+    monkeypatch.setattr(codegen_agent, "run_program", limited)
+    prompts = run(Client(), program("while True: pass"), program(ANSWER))
+    assert "took too long" in prompts[1]
+
+
+def test_printing_and_exiting_do_not_confuse_the_protocol(run):
+    prompts = run(Client(), program("print('{}')", "raise SystemExit"), program(ANSWER))
+    assert "ended without a result" in prompts[1]
+
+
+def test_program_can_handle_an_api_error(run):
+    class Failing(Client):
+        def dispatch(self, request):
+            if isinstance(request, dev.Req_GetProject):
+                raise ApiException(ApiError(status=404, error="no project", code="not_found"))
+            return super().dispatch(request)
+
+    client = Failing()
+    read = "try: api.dispatch(dev.Req_GetProject(id='x'))"
+    run(
+        client,
+        program(read, f"except ApiException as e: assert e.api_error.status == 404; {ANSWER}"),
+    )
+    assert kinds(client) == ["ProvideAgentResponse"]
+
+
+def test_requests_and_responses_survive_the_way_between_processes(run):
+    class Company(Client):
+        def dispatch(self, request):
+            super().dispatch(request)
+            if isinstance(request, dev.Req_GetProject):
+                return dev.Resp_GetProject.model_validate(PROJECT)
+            return dev.Resp_ProvideAgentResponse()
+
+    client = Company()
+    run(
+        client,
+        program(
+            "p = api.dispatch(dev.Req_GetProject(id='p1')).project",
+            "api.dispatch(dev.Req_UpdateProjectTeam(id=p.id, team=p.team))",
+            "link = dev.AgentLink(kind='project', id=p.id)",
+            "api.dispatch(dev.Req_ProvideAgentResponse(message=p.name, outcome='ok_answer', links=[link]))",
+        ),
+    )
+    update, answer = client.sent[-2:]
+    assert update.model_fields_set == {"id", "team"}
+    assert update.team[0].employee == "emp_1"
+    assert (answer.message, answer.links[0].id) == ("Проект", "p1")

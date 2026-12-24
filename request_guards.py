@@ -1,7 +1,7 @@
 """Deterministic checks applied to every API request made by generated code.
 
-The prompt also states these rules, but a prompt is not an access control: these checks run in
-the dispatch wrapper, so a rule the model forgets still applies. This is not a sandbox.
+The prompt also states these rules, but a prompt is not an access control: these checks run
+outside the process of the generated code, so a rule the model forgets still applies.
 """
 
 from collections.abc import Callable

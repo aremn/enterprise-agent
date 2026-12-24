@@ -9,7 +9,7 @@ Prize-round finalist. Developed over 75 automated evaluations across 23 business
 ```mermaid
 flowchart LR
     T[Task and user role] --> L[Model writes solve]
-    L --> X[Run generated code]
+    L --> X[Run generated code<br/>in its own process]
     X --> G{Request guards}
     G -->|allowed| A[Company API]
     G -->|denied| X
@@ -19,6 +19,8 @@ flowchart LR
 ```
 
 The model writes one Python function per task instead of making a tool call per step. Loops, filters and joins across API pages then run as code.
+
+That code runs in [a separate process](program_process.py) without keys and without a connection to the API. It sends requests as JSON lines, and the agent's process checks and forwards them. Before this change one line of generated code, `api.dispatch.__self__._dispatch(...)`, could skip every check below. A program that runs longer than five minutes is stopped.
 
 Rules that must always hold are deterministic checks in [`request_guards.py`](request_guards.py), not only in the prompt:
 
@@ -53,7 +55,7 @@ Tests run offline.
 
 ## Limits
 
-- Generated code runs in the agent's process. The import allowlist prevents mistakes, not attacks. Use trusted tasks only.
+- The process has the same user rights as the agent, so it could still read files or open a network connection. The import allowlist prevents mistakes, not attacks. For untrusted tasks, run it in a container without network.
 - The API is still responsible for authorization. The guards cover guests and updates, not every business rule. Membership in a project lookup is checked only when the program asks for it.
 - A corrected program can phrase an earlier write differently. The model is told what was already saved, but only identical requests are blocked.
 - The code was restructured after the last scored run, so the benchmark results belong to the earlier version.
