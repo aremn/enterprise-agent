@@ -25,11 +25,12 @@ Rules that must always hold are deterministic checks in [`request_guards.py`](re
 - **Guests** can identify themselves and respond. Any other request is denied before it reaches the API.
 - **Partial updates** are completed from the current record. The API replaces whole records and the SDK turns an omitted list into `[]`, so changing a salary would otherwise erase the employee's skills.
 - **Failed reads block writes.** If the current record cannot be loaded, nothing is updated.
-- **Project lookups fail closed.** If the user is on none of the matching projects, the result is empty.
+
+A project lookup in [`smart_helpers.py`](smart_helpers.py) can require membership. If the user is on none of the matching projects, the result is empty, not the closest name.
 
 A failed program is corrected by the model and run again, up to 10 times. [`task_session.py`](task_session.py) keeps that safe:
 
-- **A repeated write is not sent twice.** A change saved by an earlier attempt returns its saved response.
+- **A repeated write is not sent twice.** A change saved by an earlier attempt returns its saved response, unless a later change replaced it.
 - **A task is answered once.** An error after the answer does not start another attempt.
 - **A broken API ends the task.** Search helpers do not report a failed request as "not found".
 
@@ -53,6 +54,6 @@ Tests run offline.
 ## Limits
 
 - Generated code runs in the agent's process. The import allowlist prevents mistakes, not attacks. Use trusted tasks only.
-- The API is still responsible for authorization. The guards cover guests, updates and project lookup, not every business rule.
+- The API is still responsible for authorization. The guards cover guests and updates, not every business rule. Membership in a project lookup is checked only when the program asks for it.
 - A corrected program can phrase an earlier write differently. The model is told what was already saved, but only identical requests are blocked.
 - The code was restructured after the last scored run, so the benchmark results belong to the earlier version.

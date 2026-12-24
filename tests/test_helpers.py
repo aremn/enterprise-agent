@@ -62,3 +62,53 @@ def test_api_failure_is_not_reported_as_nothing_found():
     for search in (broken.find_project, broken.find_employee, broken.find_customer):
         with pytest.raises(ConnectionError):
             search("Line")
+
+
+def company(projects=(), employees=()):
+    """An API that matches a query as one phrase and returns one record per page."""
+
+    def dispatch(request):
+        if isinstance(request, dev.Req_GetProject):
+            return SimpleNamespace(project=next(p for p in projects if p.id == request.id))
+        if isinstance(request, dev.Req_SearchProjects):
+            name, records = "projects", projects
+            records = [p for p in records if request.include_archived or p.status != "archived"]
+        else:
+            name, records = "employees", employees
+        found = [r for r in records if request.query.lower() in r.name.lower()]
+        more = request.offset + 1 < len(found)
+        page = found[request.offset : request.offset + 1]
+        return SimpleNamespace(**{name: page}, next_offset=request.offset + 1 if more else -1)
+
+    return SimpleNamespace(dispatch=dispatch)
+
+
+def project(id, name, *team, status="active"):
+    members = [SimpleNamespace(employee=member) for member in team]
+    return SimpleNamespace(id=id, name=name, status=status, team=members or None)
+
+
+def test_match_on_a_later_page_is_found():
+    others = [project(f"p{i}", f"Line {i}") for i in range(7)]
+    api = company([*others, project("mine", "Line 8", "me")])
+    assert helpers(api).find_project("Line", require_current_user_member=True).id == "mine"
+
+
+def test_active_project_of_others_does_not_hide_own_archived_one():
+    api = company(
+        [
+            project("other", "CV Line 2", "felix"),
+            project("mine", "CV Line", "me", status="archived"),
+        ]
+    )
+    assert helpers(api).find_project("CV Line", require_current_user_member=True).id == "mine"
+
+
+def test_employee_is_found_by_reordered_name_but_not_by_surname_of_another():
+    people = [
+        SimpleNamespace(name=name, email=f"{name.split()[0].lower()}@example.com")
+        for name in ("Anna Weber", "Felix Weber")
+    ]
+    find = helpers(company(employees=people)).find_employee
+    assert find("Weber Felix").name == "Felix Weber"
+    assert find("Ghost Weber") is None

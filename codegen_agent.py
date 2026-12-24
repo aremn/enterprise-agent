@@ -26,6 +26,7 @@ ALLOWED_IMPORTS = {
     "random",
     "re",
     "statistics",
+    "traceback",
 }
 GUEST_CONTEXT = """
 
@@ -49,7 +50,12 @@ def run_agent(model: str, core: ERC3, task: TaskInfo, log_dir: Path) -> None:
     helpers = SmartHelpers(api, dev)
     helpers.set_context(about)
 
-    prompt = _build_prompt(task, about, api)
+    try:
+        prompt = _build_prompt(task, about, api)
+    except Exception as error:
+        log.info("PROMPT FAILED\n%s", traceback.format_exc())
+        _answer_with_error(session, error)
+        return
     log.info("PROMPT\n%s", prompt)
     messages = [{"role": "user", "content": prompt}]
 

@@ -17,13 +17,14 @@ def program(*lines):
 
 
 class Client:
-    def __init__(self, is_public=False, response=True):
+    def __init__(self, is_public=False, response=True, user=None):
         self.is_public = is_public
+        self.user = user
         self.response = response
         self.sent = []
 
     def who_am_i(self):
-        return dev.Resp_WhoAmI.model_construct(current_user=None, is_public=self.is_public)
+        return dev.Resp_WhoAmI.model_construct(current_user=self.user, is_public=self.is_public)
 
     def dispatch(self, request):
         self.sent.append(request)
@@ -115,6 +116,27 @@ def test_broken_api_ends_the_task_at_once(run):
     client = Client(response=False)
     run(client, program(SEARCH, ANSWER))
     assert client.sent[-1].outcome == "error_internal"
+
+
+def test_broken_api_before_the_first_attempt_is_answered(run):
+    client = Client(response=False, user="emp_1")
+    run(client)
+    assert kinds(client) == ["GetEmployee", "ProvideAgentResponse"]
+    assert client.sent[-1].outcome == "error_internal"
+
+
+def test_replaced_write_is_sent_again(run):
+    client = Client()
+    paused, active = UPDATE.format("paused"), UPDATE.format("active")
+    run(client, program(paused, active, "1 / 0"), program(paused, ANSWER))
+    assert [r.status for r in client.sent[:-1]] == ["paused", "active", "paused"]
+
+
+def test_write_replaced_in_this_attempt_is_sent_again(run):
+    client = Client()
+    paused, active = UPDATE.format("paused"), UPDATE.format("active")
+    run(client, program(paused, "1 / 0"), program(active, paused, ANSWER))
+    assert [r.status for r in client.sent[:-1]] == ["paused", "active", "paused"]
 
 
 def test_disallowed_import_fails(run):

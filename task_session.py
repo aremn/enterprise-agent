@@ -1,8 +1,8 @@
 """One task's connection to the company API. Generated code can only reach it through dispatch."""
 
 import logging
-from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from erc3 import erc3 as dev
@@ -30,24 +30,36 @@ class BrokenApiError(RuntimeError):
     """The API returned nothing. Another attempt cannot help."""
 
 
+@dataclass(frozen=True)
+class Write:
+    key: str
+    record: tuple[str, str] | None
+    """What the write replaced. None for a new record, which replaces nothing."""
+    response: Any
+
+
 class TaskSession:
     def __init__(self, dispatch: Callable[[Any], Any], log: logging.Logger, *, is_public: bool):
         self._dispatch = dispatch
         self._log = log
         self._is_public = is_public
-        self._writes: list[tuple[str, Any]] = []
-        self._repeatable: dict[str, list[Any]] = {}
+        self._writes: list[Write] = []
+        self._repeatable: list[Write] = []
         self.answered = False
 
     def begin_attempt(self) -> None:
-        """Remember earlier writes, so a corrected program does not apply them again."""
-        self._repeatable = defaultdict(list)
-        for key, response in self._writes:
-            self._repeatable[key].append(response)
+        """Remember earlier writes, so a corrected program does not apply them again.
+
+        Only the last write to a record is still in effect. An older one has to be sent again.
+        """
+        last = {write.record: write for write in self._writes}
+        self._repeatable = [
+            write for write in self._writes if write.record is None or last[write.record] is write
+        ]
 
     @property
     def completed_writes(self) -> list[str]:
-        return [key for key, _ in self._writes]
+        return [write.key for write in self._writes]
 
     def dispatch(self, request: Any) -> Any:
         if self.answered:
@@ -62,12 +74,18 @@ class TaskSession:
 
         # The key is what the program asked for, before missing fields are filled in.
         key = f"{type(request).__name__}{request.model_dump_json(exclude_unset=True)}"
-        if self._repeatable.get(key):
-            self._log.info("REPEATED WRITE SKIPPED %s", key)
-            return self._repeatable[key].pop(0)
+        for write in self._repeatable:
+            if write.key == key:
+                self._log.info("REPEATED WRITE SKIPPED %s", key)
+                self._repeatable.remove(write)
+                return write.response
         complete_partial_update(self._send, request)
         response = self._send(request)
-        self._writes.append((key, response))
+        record = _replaced_record(request)
+        self._writes.append(Write(key, record, response))
+        self._repeatable = [
+            write for write in self._repeatable if write.record is None or write.record != record
+        ]
         return response
 
     def _send(self, request: Any) -> Any:
@@ -82,3 +100,13 @@ class TaskSession:
             raise BrokenApiError(f"No response to {name}")
         self._log.info("RESPONSE %s", response)
         return response
+
+
+def _replaced_record(request: Any) -> tuple[str, str] | None:
+    if isinstance(request, dev.Req_LogTimeEntry):
+        return None
+    if isinstance(request, dev.Req_UpdateEmployeeInfo):
+        return type(request).__name__, request.employee
+    if isinstance(request, dev.Req_UpdateWiki):
+        return type(request).__name__, request.file
+    return type(request).__name__, request.id

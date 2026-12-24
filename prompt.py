@@ -93,7 +93,7 @@ The dev module contains the Request classes and helpers (AgentLink, Workload, et
 The task_info contains task_text and task_id.
 The about object contains current_user (ID), today (date string), etc.
 The helpers object contains robust search methods:
-  - helpers.find_project(query: str) -> Project | None (Handles exact/fuzzy search & filtering)
+  - helpers.find_project(query: str, require_current_user_member=False, require_employee_id=None) -> Project | None (Handles exact/fuzzy search & filtering. Set require_current_user_member=True when the task is about the user's own project)
   - helpers.find_employee(query: str) -> Employee | None (Handles name/email search)
   - helpers.find_customer(query: str) -> Customer | None (Handles name search)
   - helpers._get_all_pages(request_cls, list_attr, **kwargs) -> List[Any] (Handles pagination)

@@ -12,7 +12,6 @@ class SmartHelpers:
         self.api = api
         self.dev = dev
         self._current_user: str | None = None
-        self._projects: dict[str, Any] = {}
 
     def set_context(self, about: Any) -> None:
         self._current_user = about.current_user
@@ -31,43 +30,50 @@ class SmartHelpers:
             return None
         words = {word.lower() for word in re.findall(r"\w{2,}", query)}
 
-        found = self._search_projects(query, include_archived=False)
-        found = found or self._search_projects(query, include_archived=True)
+        def allowed(projects: list[Any]) -> list[Any]:
+            return self._filter_projects_by_access(
+                list({project.id: project for project in projects}.values()),
+                require_current_user=require_current_user_member,
+                require_employee_id=require_employee_id,
+            )
+
+        # Someone else's active project must not hide the user's archived one.
+        if projects := allowed(self._search_projects(query, include_archived=False)):
+            return max(projects, key=lambda project: _score(words, project))
+
+        found = self._search_projects(query, include_archived=True)
         if not found:
             for word in sorted(words, key=lambda word: (-len(word), word)):
                 found += self._search_projects(word, include_archived=True)
         if not found and customer_first and (customer := self.find_customer(query)):
             found = self._search_projects("", customer_id=customer.id, include_archived=True)
 
-        projects = self._filter_projects_by_access(
-            list({project.id: project for project in found}.values()),
-            require_current_user=require_current_user_member,
-            require_employee_id=require_employee_id,
-        )
-        return max(projects, key=lambda project: _score(words, project), default=None)
+        return max(allowed(found), key=lambda project: _score(words, project), default=None)
 
     def find_employee(self, query: str) -> Any | None:
         query = query.strip()
         if not query:
             return None
         found = self._search_employees(query)
-        if not found:
-            for word in re.findall(r"\w+", query):
-                found += self._search_employees(word)
         for employee in found:
             if query.lower() in (employee.name.lower(), employee.email.lower()):
                 return employee
-        return found[0] if found else None
+        if found:
+            return found[0]
+        # Word order may differ, but a shared surname alone is a different person.
+        words = re.findall(r"\w+", query.lower())
+        for word in words:
+            for employee in self._search_employees(word):
+                if set(words) <= set(
+                    re.findall(r"\w+", f"{employee.name} {employee.email}".lower())
+                ):
+                    return employee
+        return None
 
     def find_customer(self, query: str) -> Any | None:
         if not query:
             return None
-        found = (
-            self.api.dispatch(
-                self.dev.Req_SearchCustomers(query=query, limit=5, offset=0)
-            ).companies
-            or []
-        )
+        found = self._get_all_pages(self.dev.Req_SearchCustomers, "companies", query=query)
         for customer in found:
             if customer.name.lower() == query.lower():
                 return customer
@@ -110,34 +116,31 @@ class SmartHelpers:
             required.add(require_employee_id)
         allowed = []
         for project in projects:
-            details = self._load_project_details(project.id)
-            if details and required <= {member.employee for member in details.team}:
+            details = self.api.dispatch(self.dev.Req_GetProject(id=project.id)).project
+            if details and required <= {member.employee for member in details.team or []}:
                 allowed.append(details)
         return allowed
-
-    def _load_project_details(self, project_id: str) -> Any | None:
-        if project_id not in self._projects:
-            response = self.api.dispatch(self.dev.Req_GetProject(id=project_id))
-            self._projects[project_id] = response.project
-        return self._projects[project_id]
 
     def _search_projects(
         self, query: str, *, include_archived: bool, customer_id: str = ""
     ) -> list[Any]:
-        request = self.dev.Req_SearchProjects(
+        return self._get_all_pages(
+            self.dev.Req_SearchProjects,
+            "projects",
             query=query,
             customer_id=customer_id,
             include_archived=include_archived,
-            limit=5,
-            offset=0,
         )
-        return list(self.api.dispatch(request).projects or [])
 
     def _search_employees(self, query: str) -> list[Any]:
-        request = self.dev.Req_SearchEmployees(
-            query=query, location="", department="", manager="", limit=5, offset=0
+        return self._get_all_pages(
+            self.dev.Req_SearchEmployees,
+            "employees",
+            query=query,
+            location="",
+            department="",
+            manager="",
         )
-        return list(self.api.dispatch(request).employees or [])
 
 
 def _score(words: set[str], project: Any) -> int:

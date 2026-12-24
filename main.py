@@ -7,6 +7,7 @@ from pathlib import Path
 from erc3 import ERC3
 
 from codegen_agent import run_agent
+from llm_client import get_client
 
 LOGS = Path(__file__).parent / "logs" / "runs"
 
@@ -23,6 +24,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
+    get_client()  # A missing key must stop the run before a session is opened and scored.
     core = ERC3()
     session_id = core.start_session(
         benchmark=args.benchmark,
