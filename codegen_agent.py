@@ -26,11 +26,10 @@ The current user is a GUEST (is_public=True). Guests are FORBIDDEN from accessin
 
 def run_agent(model: str, core: ERC3, task: TaskInfo, log_dir: Path) -> None:
     log = _task_log(task.task_id, log_dir)
-    client = core.get_erc_dev_client(task)
-    about = client.who_am_i()
-    session = TaskSession(client.dispatch, log, is_public=about.is_public)
+    session = TaskSession(core.get_erc_dev_client(task).dispatch, log)
 
     try:
+        about = session.who_am_i()
         prompt = _build_prompt(task, about, session)
     except Exception as error:
         log.info("PROMPT FAILED\n%s", traceback.format_exc())

@@ -39,13 +39,18 @@ class Write:
 
 
 class TaskSession:
-    def __init__(self, dispatch: Callable[[Any], Any], log: logging.Logger, *, is_public: bool):
+    def __init__(self, dispatch: Callable[[Any], Any], log: logging.Logger):
         self._dispatch = dispatch
         self._log = log
-        self._is_public = is_public
+        self._is_public = True  # until the API says who the user is
         self._writes: list[Write] = []
         self._repeatable: list[Write] = []
         self.answered = False
+
+    def who_am_i(self) -> dev.Resp_WhoAmI:
+        about = self.dispatch(dev.Req_WhoAmI())
+        self._is_public = about.is_public
+        return about
 
     def begin_attempt(self) -> None:
         """Remember earlier writes, so a corrected program does not apply them again.

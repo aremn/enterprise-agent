@@ -60,7 +60,13 @@ def run(monkeypatch, tmp_path):
 
         llm = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
         monkeypatch.setattr(codegen_agent, "get_client", lambda: llm)
-        core = SimpleNamespace(get_erc_dev_client=lambda _: client, log_llm=lambda **_: None)
+
+        def dispatch(request):
+            known = isinstance(request, dev.Req_WhoAmI)
+            return client.who_am_i() if known else client.dispatch(request)
+
+        api = SimpleNamespace(dispatch=dispatch)
+        core = SimpleNamespace(get_erc_dev_client=lambda _: api, log_llm=lambda **_: None)
         task = SimpleNamespace(task_id=tmp_path.name, task_text="Do {this}")
         codegen_agent.run_agent("test", core, task, tmp_path)
         assert not remaining
@@ -71,6 +77,17 @@ def run(monkeypatch, tmp_path):
 
 def kinds(client):
     return [type(request).__name__.removeprefix("Req_") for request in client.sent]
+
+
+def test_a_task_of_an_unknown_user_is_answered(run):
+    class Unknown(Client):
+        def who_am_i(self):
+            return None
+
+    client = Unknown()
+    run(client)
+    assert kinds(client) == ["ProvideAgentResponse"]
+    assert client.sent[0].outcome == "error_internal"
 
 
 def test_requests_are_sent_with_the_allowed_page_size(run):
