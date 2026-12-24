@@ -199,6 +199,8 @@ def test_code_is_extracted_from_the_reply():
     assert extract_code("Here:\n```python\nx = 1\n```\nDone") == "x = 1\n"
     assert extract_code("```\nx = 1\n```") == "x = 1\n"
     assert extract_code("Here: ```python\nx = 1```") == "x = 1"
+    fence_in_a_string = "text = '```'\nx = 1\n"
+    assert extract_code(f"```python\n{fence_in_a_string}```\nDone") == fence_in_a_string
     assert extract_code("x = 1") == "x = 1"
     plan = "```text\nsearch first\n```\n"
     assert extract_code(plan + "```python\nx = 1\n```") == "x = 1\n"
