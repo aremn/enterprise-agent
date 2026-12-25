@@ -41,16 +41,20 @@ class SmartHelpers:
         if projects := allowed(self._search_projects(query, include_archived=False)):
             return max(projects, key=lambda project: _score(words, project))
 
-        found = self._search_projects(query, include_archived=True)
-        if not found:
+        projects = allowed(self._search_projects(query, include_archived=True))
+        if not projects:
+            found = []
             for word in sorted(words, key=lambda word: (-len(word), word)):
                 if len(word) == 1:
                     break
                 found += self._search_projects(word, include_archived=True)
-        if not found and customer_first and (customer := self.find_customer(query)):
-            found = self._search_projects("", customer_id=customer.id, include_archived=True)
+            projects = allowed(found)
+        if not projects and customer_first and (customer := self.find_customer(query)):
+            projects = allowed(
+                self._search_projects("", customer_id=customer.id, include_archived=True)
+            )
 
-        return max(allowed(found), key=lambda project: _score(words, project), default=None)
+        return max(projects, key=lambda project: _score(words, project), default=None)
 
     def find_employee(self, query: str) -> Any | None:
         query = query.strip()

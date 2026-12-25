@@ -12,6 +12,8 @@ TEAMS = {"p_mine": ["me", "felix"], "p_other": ["felix"]}
 
 class Api:
     def dispatch(self, request):
+        if isinstance(request, dev.Req_SearchCustomers):
+            return SimpleNamespace(companies=[], next_offset=-1)
         if isinstance(request, dev.Req_SearchProjects):
             page = [MINE, OTHER][request.offset : request.offset + 1]
             next_offset = request.offset + 1 if request.offset == 0 else -1
@@ -79,7 +81,7 @@ def test_api_failure_is_not_reported_as_nothing_found():
             search("Line")
 
 
-def company(projects=(), employees=()):
+def company(projects=(), employees=(), customers=()):
     """An API that matches a query as one phrase and returns one record per page."""
 
     def dispatch(request):
@@ -88,6 +90,10 @@ def company(projects=(), employees=()):
         if isinstance(request, dev.Req_SearchProjects):
             name, records = "projects", projects
             records = [p for p in records if request.include_archived or p.status != "archived"]
+            if request.customer_id:
+                records = [p for p in records if p.customer == request.customer_id]
+        elif isinstance(request, dev.Req_SearchCustomers):
+            name, records = "companies", customers
         else:
             name, records = "employees", employees
         found = [r for r in records if request.query.lower() in r.name.lower()]
@@ -98,9 +104,9 @@ def company(projects=(), employees=()):
     return SimpleNamespace(dispatch=dispatch)
 
 
-def project(id, name, *team, status="active"):
+def project(id, name, *team, status="active", customer=""):
     members = [SimpleNamespace(employee=member) for member in team]
-    return SimpleNamespace(id=id, name=name, status=status, team=members or None)
+    return SimpleNamespace(id=id, name=name, status=status, team=members or None, customer=customer)
 
 
 def test_match_on_a_later_page_is_found():
@@ -117,6 +123,24 @@ def test_active_project_of_others_does_not_hide_own_archived_one():
         ]
     )
     assert helpers(api).find_project("CV Line", require_current_user_member=True).id == "mine"
+
+
+def test_other_teams_phrase_match_does_not_block_word_search():
+    api = company([project("other", "CV Line", "felix"), project("mine", "Line for CV", "me")])
+    assert helpers(api).find_project("CV Line", require_current_user_member=True).id == "mine"
+
+
+def test_other_teams_word_match_does_not_block_customer_search():
+    api = company(
+        [
+            project("other", "Nordic Logistics Old", "felix"),
+            project("unrelated", "QC Pipeline", "me", customer="elsewhere"),
+            project("mine", "QC Pipeline", "me", customer="nordic"),
+        ],
+        customers=[SimpleNamespace(id="nordic", name="Nordic Logistics")],
+    )
+    result = helpers(api).find_project("Nordic Logistics", require_current_user_member=True)
+    assert result.id == "mine"
 
 
 def test_employee_is_found_by_reordered_name_but_not_by_surname_of_another():
